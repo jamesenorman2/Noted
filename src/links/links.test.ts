@@ -5,6 +5,7 @@ import { JNoteDB } from '../store/db';
 import { LinkMatcher, pageName, parseIndex, shortName, standardsIn, type HandbookIndex } from './match';
 import { pageAddress, pageIdIn, parseGoto } from './address';
 import { relatedNotes } from './related';
+import { parseConnections, refreshConnections, savedConnections } from './brain';
 import { refreshHandbook, savedHandbook } from './handbook';
 import { SearchIndex, type SearchDoc } from '../search/search';
 
@@ -81,6 +82,41 @@ it('related notes share the subject in their title or tags, not a stray word', (
   const ix = new SearchIndex();
   docs.forEach((d) => ix.upsert(d));
   expect(relatedNotes(docs[0], (q) => ix.search(q)).map((d) => d.id).sort()).toEqual(['2', '4']);
+});
+
+describe('connections made by Brain', () => {
+  const made = (extra: object = {}) => JSON.stringify({
+    kind: 'brain-connections', v: 1, built: 'x',
+    items: {
+      'note:a': { app: 'notes', kind: 'note', title: 'Bollards', link: 'https://noted.example/?p=a' },
+      'person:jo': { app: 'people', kind: 'person', title: 'Jo Bloggs', link: 'https://people.example/person/jo' },
+      'moment:1': { app: 'timeline', kind: 'moment', title: 'Harvest Fair', link: 'https://timeline.example/', when: '1995-06' },
+      'file:h': { app: 'handbook', kind: 'page', title: 'A handbook page', link: 'https://drive.example/h' },
+      'idea:bad': { app: 'ideas', kind: 'idea', title: 'Bad address', link: 'javascript:alert(1)' },
+    },
+    links: [['moment:1', 'note:a', 'both about fair'], ['note:a', 'person:jo', 'names Jo Bloggs'], ['file:h', 'note:a', 'x'], ['idea:bad', 'note:a', 'x'], ['note:a', 'gone', 'x']], ...extra,
+  });
+  it('lists what a note goes with in the other apps, people first', () => {
+    const c = parseConnections(made())!;
+    expect(c.of('a').map((x) => [x.group, x.title, x.when])).toEqual([['People', 'Jo Bloggs', undefined], ['Timeline', 'Harvest Fair', '1995-06']]);
+    expect(c.of('b')).toEqual([]);
+    expect(c.of(undefined)).toEqual([]);
+  });
+  it('ignores a file it does not understand', () => {
+    for (const t of ['', '{}', 'null', made({ v: 2 }), made({ links: null })]) expect(parseConnections(t)).toBeUndefined();
+  });
+  it('is read from beside the notes, kept for offline, and read again only when Brain has changed it', async () => {
+    const drive = new FakeDrive();
+    const root = drive.addFolder('root', 'JNote');
+    const db = new JNoteDB(`brain-${Math.random()}`);
+    expect(await refreshConnections(db, drive, root, 1e12)).toBeUndefined();
+    const folder = drive.addFolder('root', 'Connections');
+    drive.addFile(folder, 'connections.json', made());
+    const later = 1e12 + 4 * 3600_000;
+    expect((await refreshConnections(db, drive, root, later))?.of('a')).toHaveLength(2);
+    expect((await savedConnections(db))?.of('a')).toHaveLength(2);
+    expect(await refreshConnections(db, drive, root, later + 4 * 3600_000)).toBeUndefined();
+  });
 });
 
 it('the list comes from the newest file beside the notes, is kept for offline, and is checked twice a day', async () => {

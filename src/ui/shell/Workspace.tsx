@@ -42,7 +42,7 @@ import { usePageStepping } from '../editor/usePageStepping';
 import { useBackButton } from './useBackButton';
 import { useBackgroundIndexing } from './useBackgroundIndexing';
 import { useSyncGuards } from './useSyncGuards';
-import { useHandbook } from '../editor/useLinks';
+import { useLinkSources } from '../editor/useLinks';
 import { LinkedStrip } from '../editor/LinkedStrip';
 import { pageAddress, takeGoto, type Goto } from '../../links/address';
 
@@ -145,7 +145,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useBackButton({ pageKey, overlayOpen, closeAll, ix, setNav, setMobilePane });
 
   useBackgroundIndexing(ws, status);
-  const matcher = useHandbook(ws, session, status);
+  const { matcher, brain } = useLinkSources(ws, session, status);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && overlayRef.current && !document.querySelector('.dialog-backdrop, .menu-pop, .lightbox')) {
@@ -705,7 +705,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
             {r.page ? (
               <>
                 <PageEditor key={r.page.meta?.id ?? r.page.id} ws={ws} pageId={r.page.id} />
-                {prefs.linked && <LinkedStrip ws={ws} matcher={matcher} pageId={r.page.id} title={r.page.meta?.title ?? r.page.name} onOpenPage={(id) => void openPage(id)} />}
+                {prefs.linked && <LinkedStrip ws={ws} matcher={matcher} brain={brain} pageId={r.page.id} title={r.page.meta?.title ?? r.page.name} onOpenPage={(id) => void openPage(id)} />}
               </>
             ) : r.folder && prefs.folderOverview ? (
               <FolderOverview

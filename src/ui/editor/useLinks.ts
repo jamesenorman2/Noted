@@ -2,29 +2,40 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { Session, Workspace } from '../../auth/session';
 import type { SyncStatus } from '../../sync/engine';
+import { refreshConnections, savedConnections, type Connections, type Elsewhere } from '../../links/brain';
 import { refreshHandbook, savedHandbook } from '../../links/handbook';
 import { LinkMatcher, type HandbookIndex, type Links } from '../../links/match';
 import { relatedNotes } from '../../links/related';
 
-/** The handbook's list of pages and documents: from this device at once, then a newer one from Drive if there is one. */
-export function useHandbook(ws: Workspace, session: Session, status: SyncStatus): LinkMatcher | undefined {
+/** The handbook's list of pages, and what Brain has connected: from this device at once, then newer ones from Drive if there are any. */
+export function useLinkSources(ws: Workspace, session: Session, status: SyncStatus): { matcher?: LinkMatcher; brain?: Connections } {
   const [index, setIndex] = useState<HandbookIndex>();
-  useEffect(() => { void savedHandbook(ws.db).then((i) => i && setIndex((cur) => cur ?? i)).catch(() => {}); }, [ws]);
+  const [brain, setBrain] = useState<Connections>();
+  useEffect(() => {
+    void savedHandbook(ws.db).then((i) => i && setIndex((cur) => cur ?? i)).catch(() => {});
+    void savedConnections(ws.db).then((c) => c && setBrain((cur) => cur ?? c)).catch(() => {});
+  }, [ws]);
   const settled = status.state === 'idle' && !status.loading;
   useEffect(() => {
     if (!settled || !navigator.onLine) return;
-    const t = setTimeout(() => void refreshHandbook(ws.db, session.drive, ws.rootId).then((i) => i && setIndex(i)).catch(() => {}), 1500);
+    const t = setTimeout(() => {
+      void refreshHandbook(ws.db, session.drive, ws.rootId).then((i) => i && setIndex(i)).catch(() => {});
+      void refreshConnections(ws.db, session.drive, ws.rootId).then((c) => c && setBrain(c)).catch(() => {});
+    }, 1500);
     return () => clearTimeout(t);
   }, [ws, session, settled]);
-  return useMemo(() => index && new LinkMatcher(index), [index]);
+  const matcher = useMemo(() => index && new LinkMatcher(index), [index]);
+  return { matcher, brain };
 }
 
 export interface NoteLinks extends Links {
   notes: Array<{ id: string; title: string; where: string; from?: boolean }>;
+  /** In the other apps. */
+  elsewhere: Elsewhere[];
 }
 
 /** Everything linked to one note. Worked out shortly after it opens or stops changing, never while typing. */
-export function useNoteLinks(ws: Workspace, matcher: LinkMatcher | undefined, pageId: string): NoteLinks | undefined {
+export function useNoteLinks(ws: Workspace, matcher: LinkMatcher | undefined, brain: Connections | undefined, pageId: string): NoteLinks | undefined {
   const rec = useLiveQuery(async () => {
     const [node, body] = await Promise.all([ws.db.nodes.get(pageId), ws.db.bodies.get(pageId)]);
     return node && body ? { title: node.meta?.title ?? node.name, tags: node.meta?.tags ?? [], metaId: node.meta?.id, body: body.body } : undefined;
@@ -42,9 +53,9 @@ export function useNoteLinks(ws: Workspace, matcher: LinkMatcher | undefined, pa
       const pointing = rec.metaId ? ((await ws.db.bodies.filter((b) => b.id !== pageId && b.body.includes(`?p=${rec.metaId}`)).primaryKeys()) as string[]) : [];
       const from = docs.filter((d) => pointing.includes(d.id)).slice(0, 6).map((d) => ({ id: d.id, title: d.title, where: d.where, from: true }));
       const related = (self ? relatedNotes(self, (q) => ws.search.search(q, {}, 40)) : []).filter((d) => !pointing.includes(d.id)).map((d) => ({ id: d.id, title: d.title, where: d.where }));
-      if (live) setLinks({ for: pageId, links: { ...found, notes: [...from, ...related] } });
+      if (live) setLinks({ for: pageId, links: { ...found, notes: [...from, ...related], elsewhere: brain?.of(rec.metaId) ?? [] } });
     })().catch(() => {}), links?.for === pageId ? 2500 : 250);
     return () => { live = false; clearTimeout(t); };
-  }, [ws, matcher, pageId, rec, searchReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ws, matcher, brain, pageId, rec, searchReady]); // eslint-disable-line react-hooks/exhaustive-deps
   return links?.for === pageId ? links.links : undefined;
 }

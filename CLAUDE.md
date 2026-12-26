@@ -263,3 +263,8 @@
   `src/links/match.ts` does the matching on the device and stays silent unless the match is strong (personal notes must show nothing: test any change against that).
 - The list of handbook pages and documents is PRIVATE and this repo is public: it is read from the newest `handbook-links-<date>.json` in Drive `0 - Ai Brain/Security-Handbook`
   (`src/links/handbook.ts`, checked twice a day, kept in kv). It is made by `scripts/build-links.mjs` in the Security-Handbook repo. Tests use invented data only.
+
+## Connections from Brain (v0.8)
+- The Linked strip also lists what a note goes with in the other apps (people, companies, meetings, ideas, stories, timeline). Brain (private repo) works it out and keeps
+  `Connections/connections.json` up to date in the folder beside JNote, titles and addresses only; `src/links/brain.ts` reads it every few hours (kept in kv for offline).
+  Notes are matched by `meta.id`. Noted never writes that file. The matching rules live in Brain, so fix a wrong link there.

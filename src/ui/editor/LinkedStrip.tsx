@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Workspace } from '../../auth/session';
+import type { Connections } from '../../links/brain';
 import { pageName, shortName, type LinkMatcher } from '../../links/match';
 import { useNoteLinks } from './useLinks';
 
@@ -9,14 +10,15 @@ const Out = ({ href, title, children }: { href: string; title?: string; children
 
 /**
  * One quiet line under the note saying what it is linked to; it opens to show the handbook pages, the real documents behind
- * them, the calculator that goes with them and other notes on the same subject. Nothing linked, nothing shown.
+ * them, the calculator that goes with them, other notes on the same subject, and what Brain has connected in the other apps. Nothing linked, nothing shown.
  */
-export function LinkedStrip({ ws, matcher, pageId, title, onOpenPage }: { ws: Workspace; matcher: LinkMatcher | undefined; pageId: string; title: string; onOpenPage: (id: string) => void }) {
-  const links = useNoteLinks(ws, matcher, pageId);
+export function LinkedStrip({ ws, matcher, brain, pageId, title, onOpenPage }: { ws: Workspace; matcher: LinkMatcher | undefined; brain?: Connections; pageId: string; title: string; onOpenPage: (id: string) => void }) {
+  const links = useNoteLinks(ws, matcher, brain, pageId);
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN) === '1');
-  if (!links || !(links.pages.length || links.notes.length)) return null;
-  const { pages, docs, tools, notes } = links;
-  const summary = [pages.length && n(pages.length, 'handbook page'), docs.length && n(docs.length, 'document'), ...tools.map((t) => t.title), notes.length && n(notes.length, 'note')].filter(Boolean).join(' · ');
+  if (!links || !(links.pages.length || links.notes.length || links.elsewhere.length)) return null;
+  const { pages, docs, tools, notes, elsewhere } = links;
+  const groups = [...new Set(elsewhere.map((x) => x.group))];
+  const summary = [pages.length && n(pages.length, 'handbook page'), docs.length && n(docs.length, 'document'), ...tools.map((t) => t.title), notes.length && n(notes.length, 'note'), ...groups].filter(Boolean).join(' · ');
   const toggle = () => { localStorage.setItem(OPEN, open ? '0' : '1'); setOpen(!open); };
   const home = matcher?.index.home;
   return (
@@ -42,6 +44,11 @@ export function LinkedStrip({ ws, matcher, pageId, title, onOpenPage }: { ws: Wo
               {notes.map((x) => <li key={x.id}><button onClick={() => onOpenPage(x.id)}>{x.title}</button><span className="muted"> {x.from ? 'links here' : x.where}</span></li>)}
             </ul></div>
           )}
+          {groups.map((g) => (
+            <div key={g}><h4>{g}</h4><ul>
+              {elsewhere.filter((x) => x.group === g).map((x) => <li key={x.key}><Out href={x.url} title={x.why}>{x.title}</Out>{x.when && <span className="muted"> {x.when.slice(0, 4)}</span>}</li>)}
+            </ul></div>
+          ))}
         </div>
       )}
     </section>

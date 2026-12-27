@@ -1,12 +1,12 @@
 // Makes every app icon from one drawing, in the same style as James's other apps (Do It, People):
-// a pure black square with one simple, thick, rounded pure-white line glyph (here a pencil over a line).
+// a pure black square with one simple, fine, rounded pure-white line glyph (here a pencil over a line).
 // Run with `npm run icons`. File names carry a version (V) so phones and browsers pick up a new icon.
 import sharp from 'sharp';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 
-const V = 'v3';
+const V = 'v4';
 const INK = '#ffffff';
-const S = `stroke="${INK}" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+const S = `stroke="${INK}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
 
 // Drawn on a 512 grid around (256, 256); stays inside the maskable safe circle (radius 204).
 const mark = `

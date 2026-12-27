@@ -9,12 +9,15 @@ import { WorkspaceView } from './Workspace';
 import { CaptureView } from '../panels/CaptureView';
 import { parseCapture, type CaptureParams } from '../../capture/clip';
 import { dialogs } from '../common/dialogs';
+import { toasts } from '../common/toasts';
 import { rememberGoto } from '../../links/address';
 
 const SIGNIN_PROBLEMS: Record<string, string> = {
   cancelled: 'Sign-in was cancelled.',
   expired: 'That sign-in took too long or was opened twice. Please try again.',
   failed: 'Google did not accept the sign-in. Please try again: this time it uses a pop-up window.',
+  setup: `Google did not accept this app's own details: the client secret saved in Vercel needs replacing. Signing in again won't fix that, and until then each sign-in lasts an hour.`,
+  lost: 'Google signed you in, but this device did not keep it. Allow cookies for this site in your browser settings, then sign in once more.',
   'no-refresh': `Google did not give ${APP_NAME} lasting access. Remove ${APP_NAME} under myaccount.google.com → Security → Third-party access, then sign in again.`,
   'wrong-account': 'That Google account is not allowed to use this app.',
 };
@@ -56,12 +59,18 @@ function Connected({ clientId }: { clientId: string }) {
   useEffect(() => {
     if (!returned) return;
     if (returned === 'ok') {
-      if (ws) void ws.engine.sync();
+      if (ws) {
+        // Say so if the sign-in did not hold, instead of quietly going back to "Sign in to sync".
+        session.auth.getToken().catch((e) => { if (!(e instanceof TypeError)) toasts.show(SIGNIN_PROBLEMS.lost, { kind: 'error', ms: 0 }); });
+        void ws.engine.sync();
+      }
       else void connect();
       return;
     }
-    if (returned === 'failed') session.auth.noteServerFailed();
-    setState({ busy: false, error: SIGNIN_PROBLEMS[returned] ?? 'Google sign-in did not finish. Please try again.' });
+    if (returned === 'failed' || returned === 'setup') session.auth.noteServerFailed();
+    const problem = SIGNIN_PROBLEMS[returned] ?? 'Google sign-in did not finish. Please try again.';
+    setState({ busy: false, error: problem });
+    if (ws) toasts.show(problem, { kind: 'error', ms: 0 }); // with the notes already open, the card that shows the error is not on screen
   }, [returned]);
 
   useEffect(() => () => { wsRef.current?.engine.stop(); wsRef.current?.search.stop(); }, []);

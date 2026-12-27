@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { callback, configured, GoogleRefused, googleDeps, logout, seal, start, token, unseal, type AuthDeps } from './_auth.js';
+import { callback, configured, GoogleMisconfigured, GoogleRefused, googleDeps, logout, seal, start, token, unseal, type AuthDeps } from './_auth.js';
 
 const env = { VITE_GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', JNOTE_SESSION_SECRET: 'a-long-session-secret-0123456789', ALLOWED_EMAIL: 'Me@Example.com' };
 const deps = (over: Partial<AuthDeps> = {}): AuthDeps => ({
@@ -86,6 +86,31 @@ describe('staying signed in (server-side Google sign-in)', () => {
     const down = await postToken(rt, deps({ refresh: vi.fn(async () => { throw new Error('503'); }) }));
     expect(down.status).toBe(502);
     expect(cookieOf(down, 'jn_rt')).toBeUndefined(); // a Google outage must not sign the user out
+  });
+
+  it('a wrong client secret does not throw away the saved sign-in, and says what is wrong', async () => {
+    const wrong = vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_client' }), { status: 401 }));
+    await expect(googleDeps(wrong as unknown as typeof fetch).refresh('rt', { clientId: 'c', GOOGLE_CLIENT_SECRET: 's' })).rejects.toBeInstanceOf(GoogleMisconfigured);
+    const { rt } = await signedIn();
+    const no = vi.fn(async () => { throw new GoogleMisconfigured('invalid_client'); });
+    const res = await postToken(rt, deps({ refresh: no }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'misconfigured' });
+    expect(cookieOf(res, 'jn_rt')).toBeUndefined();
+    expect((await signedIn(deps({ exchange: no }))).cb.headers.get('location')).toBe('/?signin=setup');
+  });
+
+  it('logs why a sign-in did not hold, without any token, cookie or address', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { rt } = await signedIn();
+    await postToken(rt, deps({ refresh: vi.fn(async () => { throw new GoogleRefused('invalid_grant'); }) }));
+    await signedIn(deps({ emailFor: vi.fn(async () => 'stranger@example.com') }));
+    const said = log.mock.calls.flat().join('\n');
+    expect(said).toContain('invalid_grant');
+    expect(said).toContain('wrong-account');
+    expect(said).not.toMatch(/example\.com|jn_rt/);
+    expect(said).not.toContain(rt);
+    log.mockRestore();
   });
 
   it('answers 404 when not set up, so the app falls back to the popup sign-in', async () => {

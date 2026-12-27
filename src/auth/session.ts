@@ -21,10 +21,10 @@ export interface Session {
 /** Drive client whose token problems are reported in a way the sync engine understands (offline vs. sign in). */
 export function createSession(clientId: string): Session {
   const auth = new GoogleAuth(clientId);
-  const drive = new DriveClient(async () => {
+  const drive = new DriveClient(async (refused) => {
     if (!navigator.onLine) throw new TypeError('offline');
     try {
-      return await auth.getToken();
+      return await auth.getToken(refused);
     } catch (e) {
       if (e instanceof TypeError) throw e; // network trouble reaching the sign-in server: offline, not signed out
       throw new AuthError((e as Error).message);

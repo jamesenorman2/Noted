@@ -8,6 +8,7 @@ import { ToastHost } from './ui/common/ToastHost';
 import { Version } from './ui/shell/Version';
 import { toasts } from './ui/common/toasts';
 import { friendlyError } from './model/friendly';
+import { isAuthError } from './sync/engine';
 import './ui/styles.css';
 
 // A new version is announced, not forced: the page never reloads by itself while someone is typing.
@@ -28,6 +29,7 @@ window.addEventListener('unhandledrejection', (e) => {
   if (err?.name === 'AbortError') return;
   console.error(err);
   if (!navigator.onLine || (err instanceof TypeError && /fetch|network|load failed|offline/i.test(err.message))) return; // network trouble: the sync badge already says "Offline"
+  if (isAuthError(err)) return; // the badge already says "Sign in to sync": don't repeat it for every page opened
   toasts.error(friendlyError(err));
 });
 

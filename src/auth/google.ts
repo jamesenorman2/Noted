@@ -16,6 +16,7 @@ const SERVER_KEY = 'jnote.authServer';
 /** When the server sign-in last came back as failed (e.g. an out-of-date client secret): use the popup for a while. */
 const SERVER_FAILED_KEY = 'jnote.authServerFailed';
 const SERVER_FAILED_MS = 60 * 60_000;
+const SIGNED_OUT_MS = 60_000;
 
 /** What the server sign-in (api/_auth.ts) said: a token, "sign in first", or not available at all. */
 type ServerAnswer = { token: string; expiresIn: number } | 'signin' | 'unavailable';
@@ -99,12 +100,15 @@ export class GoogleAuth {
 
   private keep(token: string, expiresInSec: number): string {
     this.token = token;
+    this.signedOutUntil = 0;
     this.expiresAt = Date.now() + expiresInSec * 1000;
     localStorage.setItem(SIGNED_IN_HINT, '1');
     localStorage.setItem(TOKEN_KEY, JSON.stringify({ t: this.token, exp: this.expiresAt }));
     return token;
   }
 
+  /** Until when "sign in first" stands without asking the server again (sync tries every few seconds). */
+  private signedOutUntil = 0;
   private serverAsk: Promise<ServerAnswer> | null = null;
   /** Ask our own server for a fresh token (it holds Google's long-lived refresh token in an HttpOnly cookie). */
   private fromServer(): Promise<ServerAnswer> {
@@ -119,6 +123,10 @@ export class GoogleAuth {
         if (r.status === 401 && body?.error === 'signin') {
           localStorage.setItem(SERVER_KEY, '1');
           return 'signin';
+        }
+        if (body?.error === 'misconfigured') {
+          this.noteServerFailed(); // our own set-up is wrong: the popup still works, and the saved sign-in is kept
+          return 'unavailable';
         }
         if (r.status === 404 || r.status === 405 || !body) localStorage.setItem(SERVER_KEY, '0');
         else if (this.usesServer) throw new TypeError('Google is not answering just now'); // retried like being offline
@@ -209,14 +217,24 @@ export class GoogleAuth {
   /**
    * A valid access token. With the server sign-in this never needs the user. Otherwise a new one needs Google's window,
    * which browsers (phones especially) only allow straight after a tap or key press: without one, fail at once so sync
-   * shows "Sign in to sync" and the next tap signs in.
+   * shows "Sign in to sync" and the next tap signs in. Pass the token Google just turned away to get a different one.
    */
-  getToken = async (): Promise<string> => {
+  getToken = async (refused?: string): Promise<string> => {
+    // Google turned this token away early (its permission was cancelled or renewed elsewhere): never offer it again.
+    if (refused && refused === this.token) {
+      this.token = null;
+      this.expiresAt = 0;
+      localStorage.removeItem(TOKEN_KEY);
+    }
     if (this.token && Date.now() < this.expiresAt - 60_000) return this.token;
+    if (Date.now() < this.signedOutUntil) throw new Error('Sign in again to keep syncing');
     if (this.usesServer !== false) {
       const answer = await this.fromServer();
       if (typeof answer === 'object') return this.keep(answer.token, answer.expiresIn);
-      if (answer === 'signin') throw new Error('Sign in again to keep syncing');
+      if (answer === 'signin') {
+        this.signedOutUntil = Date.now() + SIGNED_OUT_MS;
+        throw new Error('Sign in again to keep syncing');
+      }
     }
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (activation && !activation.isActive) throw new Error('Sign in again to keep syncing');

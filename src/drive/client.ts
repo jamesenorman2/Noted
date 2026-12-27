@@ -74,7 +74,8 @@ export interface DriveApi {
   listChanges(pageToken: string): Promise<ChangesPage>;
 }
 
-export type TokenProvider = () => Promise<string>;
+/** Gives an access token. Called with a token Google just refused, it must find another one or fail. */
+export type TokenProvider = (refused?: string) => Promise<string>;
 export type Fetch = typeof fetch;
 
 /** Thrown when we cannot get a valid Google access token (user must sign in again). */
@@ -118,13 +119,18 @@ export class DriveClient implements DriveApi {
    * are retried with growing delays, so a big import is slowed down instead of failing. Offline errors are not retried.
    */
   private async send(url: string, init: RequestInit = {}): Promise<Response> {
+    let refused: string | undefined;
     for (let attempt = 1; ; attempt++) {
-      const token = await this.getToken();
+      const token = await this.getToken(refused);
       const res = await this.fetchImpl(url, {
         ...init,
         headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
       });
       if (res.ok || attempt >= MAX_ATTEMPTS) return res;
+      if (res.status === 401 && !refused) {
+        refused = token; // turned away before its hour was up: ask once for a fresh one before bothering the person
+        continue;
+      }
       let retry = RETRY_STATUS.has(res.status);
       if (res.status === 403) {
         try {

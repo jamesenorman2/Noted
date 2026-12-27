@@ -108,6 +108,29 @@ describe('GoogleAuth token persistence', () => {
       expect(await auth.getToken()).toBe('pop'); // short-lived token, asks Google again but not the server
       expect(f).toHaveBeenCalledTimes(1);
     });
+    it('drops a token Google turned away early and gets another one', async () => {
+      localStorage.setItem('jnote.token', JSON.stringify({ t: 'cancelled', exp: Date.now() + 30 * 60_000 }));
+      vi.stubGlobal('fetch', answer(200, { access_token: 'srv', expires_in: 3600 }));
+      const auth = new GoogleAuth('id');
+      expect(await auth.getToken()).toBe('cancelled');
+      expect(await auth.getToken('cancelled')).toBe('srv');
+      expect(await auth.getToken('cancelled')).toBe('srv'); // an old refusal never costs the new token
+    });
+    it('while signed out, does not ask the server again every few seconds', async () => {
+      const f = answer(401, { error: 'signin' });
+      vi.stubGlobal('fetch', f);
+      const auth = new GoogleAuth('id');
+      await expect(auth.getToken()).rejects.toThrow(/Sign in again/);
+      await expect(auth.getToken()).rejects.toThrow(/Sign in again/);
+      expect(f).toHaveBeenCalledTimes(1);
+    });
+    it('falls back to the popup when the server is set up wrongly, without calling it offline', async () => {
+      localStorage.setItem('jnote.authServer', '1');
+      vi.stubGlobal('fetch', answer(503, { error: 'misconfigured' }));
+      Object.defineProperty(navigator, 'userActivation', { value: { isActive: false }, configurable: true });
+      await expect(new GoogleAuth('id').getToken()).rejects.toThrow(/Sign in again/);
+      delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+    });
     it('a network failure reads as offline, not as signed out', async () => {
       localStorage.setItem('jnote.authServer', '1');
       vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

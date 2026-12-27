@@ -23,7 +23,14 @@ export interface AuthEnv {
 }
 
 export interface Tokens { access_token: string; expires_in: number; refresh_token?: string }
+/** Google no longer accepts this person's saved sign-in (invalid_grant): they must sign in again. */
 export class GoogleRefused extends Error {}
+/** Google does not accept this app's own details (e.g. invalid_client: the client secret saved in Vercel is not the right one). Signing in again cannot help. */
+export class GoogleMisconfigured extends Error {}
+
+/** One line in Vercel's runtime logs saying why a sign-in did not hold. Google's short error word only, never a token, email or cookie. */
+const note = (what: string) => console.warn(`[sign-in] ${what}`);
+const why = (e: unknown) => (e instanceof Error ? e.message.slice(0, 80) : 'unknown');
 
 export interface AuthDeps {
   /** Exchange the code from Google's redirect for tokens. */
@@ -111,7 +118,10 @@ export function start(req: Request, env: AuthEnv): Response {
 export async function callback(req: Request, env: AuthEnv, deps: AuthDeps): Promise<Response> {
   if (!configured(env)) return json(503, { error: 'not-configured' });
   const url = new URL(req.url);
-  const back = (why: string) => redirect(`/?signin=${why}`, [clearCookie(STATE_COOKIE)]);
+  const back = (reason: string, detail = '') => {
+    note(`did not finish: ${reason}${detail && ` (${detail})`}`);
+    return redirect(`/?signin=${reason}`, [clearCookie(STATE_COOKIE)]);
+  };
   if (url.searchParams.get('error')) return back('cancelled');
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
@@ -119,8 +129,8 @@ export async function callback(req: Request, env: AuthEnv, deps: AuthDeps): Prom
   let t: Tokens;
   try {
     t = await deps.exchange(code, callbackUrl(req), { clientId: clientIdOf(env), GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET! });
-  } catch {
-    return back('failed');
+  } catch (e) {
+    return back(e instanceof GoogleMisconfigured ? 'setup' : 'failed', why(e));
   }
   if (!t.refresh_token) return back('no-refresh');
   if (env.ALLOWED_EMAIL?.trim()) {
@@ -138,12 +148,16 @@ export async function token(req: Request, env: AuthEnv, deps: AuthDeps): Promise
   if (!configured(env)) return json(404, { error: 'not-configured' });
   const sealed = cookies(req)[RT_COOKIE];
   const rt = sealed ? unseal(sealed, env.JNOTE_SESSION_SECRET!) : null;
+  if (!rt && sealed) note('the saved sign-in could not be read');
   if (!rt) return json(401, { error: 'signin' }, sealed ? { 'set-cookie': clearCookie(RT_COOKIE) } : {});
   try {
     const t = await deps.refresh(rt, { clientId: clientIdOf(env), GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET! });
     // Keep the cookie alive while the app is used (rolling 180 days); Google may also hand out a new refresh token.
     return json(200, { access_token: t.access_token, expires_in: t.expires_in }, { 'set-cookie': setCookie(RT_COOKIE, seal(t.refresh_token ?? rt, env.JNOTE_SESSION_SECRET!), KEEP_DAYS * 86400) });
   } catch (e) {
+    note(`no new pass from Google: ${why(e)}`);
+    // Our own set-up is wrong: keep the saved sign-in, because it works again as soon as the secret is put right.
+    if (e instanceof GoogleMisconfigured) return json(503, { error: 'misconfigured' });
     if (e instanceof GoogleRefused) return json(401, { error: 'signin' }, { 'set-cookie': clearCookie(RT_COOKIE) });
     return json(502, { error: 'google-unavailable' });
   }
@@ -167,7 +181,8 @@ async function tokenRequest(params: Record<string, string>, fetchImpl: typeof fe
     body: new URLSearchParams(params),
   });
   const body = (await res.json().catch(() => ({}))) as Partial<Tokens> & { error?: string };
-  if (res.status === 400 || res.status === 401) throw new GoogleRefused(body.error ?? 'refused');
+  if (body.error === 'invalid_grant') throw new GoogleRefused('invalid_grant');
+  if (res.status === 400 || res.status === 401) throw new GoogleMisconfigured(body.error ?? 'refused');
   if (!res.ok || !body.access_token) throw new Error(`Google token endpoint: ${res.status}`);
   return { access_token: body.access_token, expires_in: body.expires_in ?? 3600, refresh_token: body.refresh_token };
 }

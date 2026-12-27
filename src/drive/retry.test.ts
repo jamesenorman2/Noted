@@ -27,6 +27,18 @@ describe('retry with backoff', () => {
     await expect(denied.c.getFile('x')).rejects.toThrow('Drive API 403: no');
     expect(denied.calls()).toBe(1);
   });
+  it('asks once for a fresh token when Google turns one away, then reports it', async () => {
+    const asked: Array<string | undefined> = [];
+    const make = (last: Response) => {
+      let n = 0;
+      return new DriveClient(async (refused) => { asked.push(refused); return refused ? 'new' : 'old'; },
+        (async () => (n++ === 0 ? res(401) : last.clone())) as typeof fetch, async () => {});
+    };
+    expect((await make(res(200, { id: 'x', name: 'n', mimeType: 'm' })).getFile('x')).id).toBe('x');
+    expect(asked).toEqual([undefined, 'old']);
+    await expect(make(res(401)).getFile('x')).rejects.toMatchObject({ status: 401 });
+    expect(asked).toHaveLength(4);
+  });
   it('honours Retry-After and gives up after a few tries with the real error', async () => {
     const a = client([res(429, {}, { 'Retry-After': '7' }), res(200, { id: 'x', name: 'n', mimeType: 'm' })]);
     await a.c.getFile('x');

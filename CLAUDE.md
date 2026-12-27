@@ -268,3 +268,9 @@
 - The Linked strip also lists what a note goes with in the other apps (people, companies, meetings, ideas, stories, timeline). Brain (private repo) works it out and keeps
   `Connections/connections.json` up to date in the folder beside JNote, titles and addresses only; `src/links/brain.ts` reads it every few hours (kept in kv for offline).
   Notes are matched by `meta.id`. Noted never writes that file. The matching rules live in Brain, so fix a wrong link there.
+
+## Sign-in that holds, and the list that folds (v0.8.2)
+- `api/_auth.ts`: only Google's `invalid_grant` throws away the saved sign-in (`GoogleRefused`). `invalid_client` and other refusals are our own set-up (`GoogleMisconfigured`): the cookie is kept, `/api/auth/token`
+  answers 503 `misconfigured`, the callback returns `/?signin=setup`, and the app says the client secret in Vercel needs replacing. Each failure prints one `[sign-in] …` line (Google's short error word only) in Vercel's logs.
+- A token Drive turns away (401) is swapped for a fresh one once before "Sign in to sync" shows (`DriveClient.send` calls `getToken(refused)`). While signed out the server is asked at most once a minute, and the message isn't repeated for every page opened.
+- `useFoldAfterAWhile`: after an hour unused, the notebook list goes back to fully folded (James asked); the open page stays open.

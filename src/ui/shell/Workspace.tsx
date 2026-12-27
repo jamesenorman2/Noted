@@ -42,6 +42,7 @@ import { usePageStepping } from '../editor/usePageStepping';
 import { useBackButton } from './useBackButton';
 import { useBackgroundIndexing } from './useBackgroundIndexing';
 import { useSyncGuards } from './useSyncGuards';
+import { folded, leftAlone, useFoldAfterAWhile } from './useFoldAfterAWhile';
 import { useLinkSources } from '../editor/useLinks';
 import { LinkedStrip } from '../editor/LinkedStrip';
 import { pageAddress, takeGoto, type Goto } from '../../links/address';
@@ -59,7 +60,8 @@ function followAliases(nav: Nav, aliases: Record<string, string>): Nav {
 const loadNav = (): Nav => {
   try {
     const n = JSON.parse(localStorage.getItem(NAV_KEY) ?? '{}') as Partial<Nav>;
-    return { open: Array.isArray(n.open) ? n.open : [], folder: n.folder, page: n.page };
+    const nav = { open: Array.isArray(n.open) ? n.open : [], folder: n.folder, page: n.page };
+    return leftAlone() ? folded(nav) : nav;
   } catch {
     return { open: [] };
   }
@@ -85,6 +87,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
   useSyncGuards(ws, session, status);
   const nodes = useLiveQuery(() => ws.db.nodes.toArray(), [ws]);
   const [nav, setNav] = useState<Nav>(loadNav);
+  useFoldAfterAWhile(setNav);
   const [importing, setImporting] = useState(false);
   const [showBin, setShowBin] = useState(false);
   const [tidying, setTidying] = useState(false);

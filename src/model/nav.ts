@@ -81,13 +81,8 @@ export function resolveNav(ix: Index, nav: Nav): Resolved {
   let folder = picked ?? (page ? ix.byId.get(page.parentId) : undefined);
   const open = new Set(nav.open.filter((id) => exists(id)?.kind === 'folder'));
 
-  // Nothing chosen yet (first run, or everything saved was deleted): open the first real top-level folder.
-  if (!page && !folder && open.size === 0) {
-    const first = top.find((t) => t.name !== 'Inbox') ?? top[0];
-    if (first) {
-      folder = first;
-      open.add(first.id);
-    }
-  }
+  // Nothing chosen (first run, or folded away after an hour): new pages go to the first real top-level folder,
+  // but it is not opened up in the list, so "all folded" really is all folded.
+  if (!page && !folder && open.size === 0) folder = top.find((t) => t.name !== 'Inbox') ?? top[0];
   return { top, rows: buildOutline(ix, open), open, page, folder, picked, pages: pagesOf(ix, folder) };
 }

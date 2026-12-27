@@ -42,10 +42,11 @@ describe('outline', () => {
 });
 
 describe('resolveNav', () => {
-  it('opens the first real top-level folder when nothing is chosen (not the Inbox)', () => {
+  it('nothing chosen: new pages go to the first real top-level folder (not the Inbox), and the list stays folded', () => {
     const r = resolveNav(ix, { open: [] });
     expect(r.folder?.name).toBe('Organised');
-    expect(r.open.has('org')).toBe(true);
+    expect(r.open.size).toBe(0);
+    expect(r.rows.every((x) => x.depth === 0)).toBe(true);
     expect(r.page).toBeUndefined();
   });
   it('the folder to add to is the selected page\'s folder', () => {

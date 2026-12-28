@@ -1,7 +1,7 @@
 {
   "name": "jnote",
   "private": true,
-  "version": "0.8.3",
+  "version": "0.8.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -40,10 +40,16 @@
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^27.4.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.6"
+    },
+    "minimatch@^10": "^11.0.8"
   }
 }

@@ -18,6 +18,10 @@ export function parseGoto(pathname: string, search: string): Goto | null {
 
 export const pageAddress = (origin: string, metaId: string): string => `${origin}/?p=${encodeURIComponent(metaId)}`;
 
+/** Opens Do It with these words in its Add box. Nothing is saved there until the button is pressed. */
+export const doItAddress = (words: string): string =>
+  `https://task-bubbles-beta.vercel.app/?text=${encodeURIComponent(words.trim().slice(0, 500))}`;
+
 /** The page id in a link to this app, or undefined for any other link. */
 export function pageIdIn(href: string, origin: string): string | undefined {
   try {

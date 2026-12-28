@@ -1,3 +1,4 @@
+import { doItAddress } from './address';
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { FakeDrive } from '../test/fakeDrive';
@@ -134,4 +135,11 @@ it('the list comes from the newest file beside the notes, is kept for offline, a
   expect(drive.calls).toEqual([]);
   drive.addFile(folder, 'handbook-links-2027-01-02.json', JSON.stringify({ ...index, built: 'newer' }));
   expect((await refreshHandbook(db, drive, root, 1e12 + 13 * 3600_000))?.built).toBe('newer');
+});
+
+describe('sending to Do It', () => {
+  it('puts the words in the address, trimmed and no longer than Do It takes', () => {
+    expect(doItAddress('  Ring Sam & ask ')).toBe('https://task-bubbles-beta.vercel.app/?text=Ring%20Sam%20%26%20ask');
+    expect(new URL(doItAddress('a'.repeat(900))).searchParams.get('text')).toHaveLength(500);
+  });
 });

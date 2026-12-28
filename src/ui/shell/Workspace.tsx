@@ -45,7 +45,7 @@ import { useSyncGuards } from './useSyncGuards';
 import { folded, leftAlone, useFoldAfterAWhile } from './useFoldAfterAWhile';
 import { useLinkSources } from '../editor/useLinks';
 import { LinkedStrip } from '../editor/LinkedStrip';
-import { pageAddress, takeGoto, type Goto } from '../../links/address';
+import { doItAddress, pageAddress, takeGoto, type Goto } from '../../links/address';
 
 const NAV_KEY = 'jnote.nav2';
 
@@ -683,6 +683,7 @@ export function WorkspaceView({ ws, session, onSignOut }: { ws: Workspace; sessi
                       { label: 'Move to another folder…', onClick: () => setMoving(true) },
                       { label: r.page.meta?.pinned ? 'Unpin from top' : 'Pin to top', onClick: () => void ws.repo.setPagePinned(r.page!.id, !r.page!.meta?.pinned) },
                       { label: 'Copy link to this page', onClick: () => void copyLink(r.page!) },
+                      { label: 'Send to Do It', onClick: () => void window.open(doItAddress(r.page!.meta?.title ?? r.page!.name), '_blank', 'noopener') },
                       'sep',
                       { label: 'Print or save as PDF', onClick: () => void print() },
                       { label: 'Page history and restore', onClick: () => setHistoryFor(r.page!.id) },

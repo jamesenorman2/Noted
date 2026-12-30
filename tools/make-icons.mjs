@@ -1,21 +1,21 @@
 // Makes every app icon from one drawing, in the same style as James's other apps (Do It, People):
-// a pure black square with one simple, fine, rounded pure-white line glyph (here a pencil over a line).
+// a pure black square with one simple, fine, rounded pure-white line glyph (here a spiral notebook).
 // Run with `npm run icons`. File names carry a version (V) so phones and browsers pick up a new icon.
 import sharp from 'sharp';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 
-const V = 'v4';
+const V = 'v5';
 const INK = '#ffffff';
 const S = `stroke="${INK}" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
 
-// Drawn on a 512 grid around (256, 256); stays inside the maskable safe circle (radius 204).
+// Drawn on a 512 grid around (256, 256); about the size of the other apps.
 const mark = `
-  <path d="M 166 346 L 166 300 L 300 166 Q 322 144 344 166 Q 366 188 344 210 L 210 344 Z" ${S}/>
-  <path d="M 280 186 L 324 230" ${S}/>
-  <path d="M 166 384 H 346" ${S}/>`;
+  <rect x="144" y="96" width="264" height="320" rx="24" ${S}/>
+  <path d="M 112 152 H 176 M 112 222 H 176 M 112 290 H 176 M 112 360 H 176" ${S}/>
+  <path d="M 220 182 H 356 M 220 256 H 356 M 220 330 H 302" ${S}/>`;
 
 /** Square icon. The OS rounds the corners itself, so the tile is a plain square like the other apps. */
-const icon = () => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#000000"/>${mark}</svg>`;
+const icon = (k = 1) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#000000"/><g transform="translate(256 256) scale(${k}) translate(-256 -256)">${mark}</g></svg>`;
 
 /** Windows .ico holding PNG images (supported since Vista). */
 function ico(pngs) {
@@ -32,13 +32,15 @@ function ico(pngs) {
   return Buffer.concat([head, ...pngs.map((p) => p.data)]);
 }
 
-const png = (size) => sharp(Buffer.from(icon())).resize(size, size).png({ compressionLevel: 9 }).toBuffer();
+// Very small sizes get a thicker line so they don't fade out.
+const thick = (size, k) => (size <= 48 ? icon(k).replaceAll('stroke-width="16"', 'stroke-width="28"') : icon(k));
+const png = (size, k) => sharp(Buffer.from(thick(size, k))).resize(size, size).png({ compressionLevel: 9 }).toBuffer();
 
 rmSync('public/icons', { recursive: true, force: true });
 mkdirSync('public/icons', { recursive: true });
 writeFileSync(`public/icons/app-${V}.svg`, icon());
 for (const [name, size] of [['32', 32], ['192', 192], ['512', 512], ['maskable-512', 512], ['apple-180', 180]])
-  writeFileSync(`public/icons/app-${V}-${name}.png`, await png(size));
+  writeFileSync(`public/icons/app-${V}-${name}.png`, await png(size, name.startsWith('maskable') ? 0.94 : 1));
 
 // Windows desktop app (Tauri).
 mkdirSync('src-tauri/icons', { recursive: true });
